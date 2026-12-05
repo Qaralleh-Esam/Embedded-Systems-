@@ -13,6 +13,7 @@ Browser-based, cycle-accurate simulators for classic Microchip PIC microcontroll
 | PIC16F84A Motor Drive Lab | DC motor drives: BJT and MOSFET low-side switches, an H-bridge and a two-phase stepper on an L293D, with node voltages, currents, flyback clamps (1N4007, Schottky, Zener), PWM decay modes, torque–speed plane, energy and thermal analysis, single-shot scope, self-checking challenges and PIC code | [Launch](https://qaralleh-esam.github.io/Embedded-Systems-/PIC16F84A_Motor_Drive_Lab.html) |
 | PIC16F84A Oscillator Lab | LP, XT, HS and RC oscillator modes and an external clock: OSC1/OSC2 signals, Q1–Q4 phases, CLKOUT and the instruction pipeline | [Launch](https://qaralleh-esam.github.io/Embedded-Systems-/PIC16F84A_Oscillator_Lab.html) |
 | PIC16F84A IDE Simulator | MPLAB-style debugger: editor, disassembly listing with machine code, SFRs, file registers (RAM), 8-level hardware stack, breakpoints and stopwatch | [Launch](https://qaralleh-esam.github.io/Embedded-Systems-/PIC16F84A_IDE_Simulator.html) |
+| PIC16F84A Interrupt Lab | RB0/INT and RB4–RB7 port-change interrupts: main program and ISR in side-by-side windows, PC push to the stack, vector 0x004, context saving, flag clearing, RETFIE, INTCON bits, interrupt logic and timing diagram | [Launch](https://qaralleh-esam.github.io/Embedded-Systems-/PIC16F84A_Interrupt_Lab.html) |
 
 Each lab is a single self-contained `.html` file — download it and open it directly in any modern browser, or host it with GitHub Pages (see below).
 

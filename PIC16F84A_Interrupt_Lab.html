@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIC Interrupt Lab</title>
+<meta name="description" content="Animated PIC16F84A interrupt lab: RB0/INT push button and RB4–RB7 port-change switches interrupt a running-light pattern on PORTA; trace the ISR, INTCON, the stack and the interrupt logic.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* VOICE: a teaching lab bench, calm and exact.
+   IDEA: a debugger session frozen at the moment an interrupt fires.
+   PICTURE: the PIC with its button, switches and LEDs, beside the traced code.
+   COLOUR and TYPE: IBM Plex; orange = logic 1 / active, violet = interrupt path.
+   LAYOUT: circuit + interrupt logic | main window + ISR window | registers, timing diagram across the bottom. */
+:root{
+  --bg:#eef1f5;--card:#fff;--ink:#121a26;--muted:#5d6979;--line:#d6dce4;--soft:#f4f6f9;--accent:#0b5cad;--accent-soft:#e3eefa;
+  --hi:#e8590c;--lo:#8792a2;--irq:#7b2cbf;--irq-soft:#f2e8fb;--ok:#1f7a33;--okbg:#e9f7ee;--bad:#c62828;--badbg:#fdecec;
+  --wave:#0f1622;--wgrid:#223042;--code:#0f1622;--codeink:#d5dde8;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;--ui:'IBM Plex Sans',system-ui,sans-serif;--disp:'IBM Plex Sans Condensed','IBM Plex Sans',sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f141b;--card:#171e28;--ink:#e6ebf2;--muted:#9aa6b6;--line:#2a3442;--soft:#1d2531;--accent:#5aa9f0;--accent-soft:#1c2c40;--lo:#5d6979;--irq:#c99bff;--irq-soft:#2a1f3a;--okbg:#14291b;--badbg:#311717;--ok:#6fd08c;--bad:#ff8a80}}
+:root[data-theme="dark"]{--bg:#0f141b;--card:#171e28;--ink:#e6ebf2;--muted:#9aa6b6;--line:#2a3442;--soft:#1d2531;--accent:#5aa9f0;--accent-soft:#1c2c40;--lo:#5d6979;--irq:#c99bff;--irq-soft:#2a1f3a;--okbg:#14291b;--badbg:#311717;--ok:#6fd08c;--bad:#ff8a80}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--ink);font:14px/1.45 var(--ui);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:flex;flex-direction:column;gap:10px;padding:12px 16px 16px;max-width:1600px;margin:0 auto}
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+h1{font:700 26px/1 var(--disp);margin:0}h1 span{color:var(--accent)}
+.sub{font:500 11.5px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:3px}
+.ctl{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:7px;padding:6px 13px;cursor:pointer;font-weight:600;font-size:13px}
+.btn.ghost{background:none;color:var(--accent)}
+.speed{display:flex;align-items:center;gap:6px;font:12px var(--mono);color:var(--muted)}
+.speed input{accent-color:var(--accent);width:110px}
+.main{display:grid;grid-template-columns:minmax(0,500px) minmax(0,1fr) 360px;grid-template-rows:minmax(0,1fr) 205px;gap:10px;min-height:0}
+.col{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;min-height:0;min-width:0}
+.card-h{display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--line);font:600 15px var(--disp);flex:none;flex-wrap:wrap}
+.card-h .r{margin-left:auto;font:500 11.5px var(--mono);color:var(--muted)}
+.card-b{padding:8px 12px;overflow:auto;min-height:0;flex:1}
+.sv{width:100%;height:100%;display:block}
+.w{fill:none;stroke:var(--lo);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.w.v1{stroke:var(--hi)}.w.irq{stroke:var(--irq);stroke-width:3.2}
+.g{fill:var(--card);stroke:var(--ink);stroke-width:2}
+.g.dim{stroke:var(--line)}
+.tx{font:600 13px var(--ui);fill:var(--ink)}.tm{font:500 11.5px var(--mono);fill:var(--muted)}
+.chip{fill:#2b3442;stroke:#111;stroke-width:2}
+.click{cursor:pointer}
+.banner{padding:7px 12px;font:600 14px var(--ui);display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.banner.main{background:var(--okbg);color:var(--ok)}
+.banner.irq{background:var(--irq);color:#fff}
+.banner.isr{background:var(--irq-soft);color:var(--irq)}
+.banner .st{margin-left:auto;font:500 12px var(--mono);opacity:.85}
+.steps{display:flex;gap:4px;padding:6px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.steps span{font:600 11.5px var(--mono);padding:2px 8px;border-radius:12px;background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.steps span.on{background:var(--irq);color:#fff;border-color:var(--irq)}
+pre.code{margin:0;font:11.5px/20px var(--mono);background:var(--code);color:var(--codeink);overflow:auto;padding:6px 0;flex:1;min-height:0}
+.code .ln{display:grid;grid-template-columns:28px 56px 1fr;white-space:pre;padding-right:4px}
+.wins{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px;flex:1;min-height:0;background:var(--soft);border-radius:0 0 10px 10px}
+.win{display:flex;flex-direction:column;min-height:0;min-width:0;border:2px solid var(--line);border-radius:9px;overflow:hidden;background:var(--code);transition:border-color .25s,opacity .25s,box-shadow .25s;opacity:.62}
+.win-h{display:flex;align-items:center;gap:5px;padding:6px 9px;background:#1b2430;color:#cdd6e2;font:600 12.5px var(--mono);flex:none;transition:background .25s}
+.win-h i{width:9px;height:9px;border-radius:50%;background:#46505f;flex:none}.win-h b{margin-left:4px}
+.win-h span{margin-left:auto;font:500 10.5px var(--mono);color:#a9b6c6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win.act{opacity:1}
+.win.mainw.act{border-color:#2f9e55;box-shadow:0 0 0 3px rgba(47,158,85,.18)}.win.mainw.act .win-h{background:#1f5c36}
+.win.isrw.act{border-color:#9b5de5;box-shadow:0 0 0 3px rgba(155,93,229,.22)}.win.isrw.act .win-h{background:#5a2d86}
+.win.act .win-h i:nth-child(1){background:#ff5f57}.win.act .win-h i:nth-child(2){background:#febc2e}.win.act .win-h i:nth-child(3){background:#28c840}
+.code .ret{outline:1.5px dashed #ffd43b;outline-offset:-2px;background:rgba(255,212,59,.08)}.code .ret .ad::before{content:"⏎";color:#ffd43b;margin-right:2px}.code .rt{color:#ffd43b;font-weight:600}
+.code .ad{color:#5d6b7e;text-align:right;padding-right:10px}
+.code .lb{color:#ff9ad5;font-weight:600}
+.code .k{color:#8cc8ff;font-weight:600}.code .c{color:#7f93a8;font-style:italic}.code .n{color:#ffcf7a}
+.code .isr{background:rgba(201,155,255,.07)}
+.code .pc{background:#5a4b0e!important}.code .pc .ad::before{content:"▶ ";color:#ffd43b}
+.code .pc.inisr{background:#5a2d86!important}
+.code .bug{text-decoration:line-through;opacity:.45}
+.code .hdr{color:#c99bff;font-weight:600}
+.regs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.reg{border:1px solid var(--line);border-radius:7px;padding:3px 7px;background:var(--soft)}
+.reg span{display:block;font:600 10.5px var(--mono);color:var(--muted)}
+.reg b{font:600 15px var(--mono)}
+.reg.chg{border-color:var(--hi)}
+.bits{display:grid;grid-template-columns:64px repeat(8,1fr);gap:3px;align-items:center;font:12px var(--mono);margin-bottom:4px}
+.bits .nm{font-weight:600}
+.bt{border:1px solid var(--line);border-radius:5px;text-align:center;padding:1px 0;background:var(--soft);user-select:none}
+.bt small{display:block;font:500 9.5px var(--mono);color:var(--muted)}
+.bt b{font:600 14px var(--mono)}
+.bt.one{background:var(--hi);border-color:var(--hi);color:#fff}.bt.one small{color:#fff}
+.bt.en{cursor:pointer}.bt.en:hover{border-color:var(--accent)}
+.bt.flag.one{background:var(--irq);border-color:var(--irq)}
+.bt.na{opacity:.4}
+.opts{display:flex;flex-direction:column;gap:5px;margin:8px 0}
+.opt{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+.opt input{width:16px;height:16px;accent-color:var(--accent)}
+.stk{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;margin:4px 0 8px}
+.stk div{border:1px solid var(--line);border-radius:5px;text-align:center;font:11.5px var(--mono);padding:3px 0;background:var(--soft);color:var(--muted)}
+.stk div.u{background:var(--irq-soft);border-color:var(--irq);color:var(--ink);font-weight:600}
+.log{font:12px/1.5 var(--mono);max-height:none}
+.log div{border-bottom:1px dashed var(--line);padding:2px 0}
+.log b{color:var(--irq)}
+.lbl{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:6px 0 4px}
+.wavewrap{background:var(--wave);border-radius:0 0 10px 10px;padding:4px 6px;overflow:hidden;flex:1;min-height:150px}
+.wave{width:100%;height:100%;display:block}
+.wave .wl{font:600 12px var(--mono);fill:#9fb0c4}.wave .wg{stroke:var(--wgrid);stroke-width:1}.wave .wp{fill:none;stroke-width:2}
+.wave .wb{fill:rgba(77,171,247,.12);stroke-width:1.5}.wave .wt{font:600 10.5px var(--mono);fill:#e6ebf2}
+.wave .isrband{fill:rgba(201,155,255,.13)}
+@media (max-width:1180px){html:not(.fit) .main{grid-template-columns:1fr;grid-template-rows:none}html:not(.fit) .card{min-height:240px}html:not(.fit) pre.code{max-height:520px}}
+@media (max-width:640px){html:not(.fit) .wins{grid-template-columns:1fr}}
+html.fit,html.fit body{height:100%;overflow:hidden}
+html.fit .app{position:fixed;left:0;top:0;width:1600px;height:900px;max-width:none;transform-origin:0 0}
+html.fit .main{flex:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+<header>
+  <div><h1>PIC16F84A Interrupt <span>Lab</span></h1><div class="sub">RB0/INT external interrupt · RB4–RB7 port-change interrupt · ISR at 0x004 · RETFIE</div></div>
+  <div class="ctl"><button class="btn" id="bRun" type="button">❚❚ Pause</button><button class="btn ghost" id="bStep" type="button">Step</button><button class="btn ghost" id="bReset" type="button">Reset</button>
+   <label class="speed">speed <input type="range" id="spd" min="1" max="20" value="8"> <b id="spdV">8</b> instr/s</label></div>
+</header>
+<div class="main">
+  <div class="col" style="grid-row:1">
+    <section class="card" style="flex:1.75"><div class="card-h">Circuit<span class="r">press the RB0 button · flip RB4–RB7 switches</span></div><div class="card-b" style="padding:2px" id="cir"></div></section>
+    <section class="card" style="flex:1"><div class="card-h">Interrupt logic (datasheet figure)<span class="r">violet = path to the CPU</span></div><div class="card-b" style="padding:2px" id="logic"></div></section>
+  </div>
+  <section class="card" style="grid-row:1"><div class="banner main" id="ban"></div><div class="steps" id="steps"></div>
+   <div class="wins">
+    <div class="win mainw" id="wM"><div class="win-h"><i></i><i></i><i></i><b>main.asm</b><span id="wMs"></span></div><pre class="code" id="codeM"></pre></div>
+    <div class="win isrw" id="wI"><div class="win-h"><i></i><i></i><i></i><b>ISR @ 0x004</b><span id="wIs"></span></div><pre class="code" id="codeI"></pre></div>
+   </div></section>
+  <div class="col" style="grid-row:1">
+    <section class="card" style="flex:1.2"><div class="card-h">Registers</div><div class="card-b" id="regs"></div></section>
+    <section class="card" style="flex:1"><div class="card-h">Event log<span class="r"><button class="btn ghost" id="bClr" type="button" style="padding:1px 8px;font-size:12px">clear</button></span></div><div class="card-b log" id="log"></div></section>
+  </div>
+  <section class="card" style="grid-column:1/-1;grid-row:2"><div class="card-h">Timing diagram<span class="r">shaded = CPU inside the ISR</span></div><div class="wavewrap" id="wave"></div></section>
+</div>
+</div>
+<script>
+{
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const H2=v=>(v&255).toString(16).toUpperCase().padStart(2,'0');
+const B=(v,n)=>(v>>>0).toString(2).padStart(n,'0');
+
+/* ---------- program (traced line by line) ---------- */
+const SKIP='skip';
+const P=[
+ {org:0x000,c:'ORG   0x000'},
+ {c:'GOTO  MAIN',cm:'reset',f:()=>'MAIN'},
+ {org:0x004,c:'ORG   0x004',isr:1},
+ {l:'ISR',c:'MOVWF W_TEMP',cm:'save W',isr:1,f:c=>{c.WT=c.W}},
+ {c:'SWAPF STATUS,W',isr:1,f:c=>{c.W=((c.STATUS<<4)|(c.STATUS>>4))&255}},
+ {c:'MOVWF S_TEMP',cm:'save STATUS',isr:1,f:c=>{c.ST=c.W}},
+ {c:'BTFSC INTCON,INTF',cm:'button?',isr:1,f:c=>c.INTF?null:SKIP},
+ {c:'GOTO  INT_ISR',isr:1,f:()=>'INT_ISR'},
+ {l:'RB_ISR',c:'SWAPF PORTB,W',cm:'read RB7:4',isr:1,f:c=>{c.latch=c.rbHi;const pb=c.portb();c.W=((pb<<4)|(pb>>4))&255}},
+ {c:'ANDLW 0x0F',isr:1,f:c=>{c.W&=0x0F}},
+ {c:'XORLW 0x1F',cm:'ON→LED, RA4',isr:1,f:c=>{c.W^=0x1F}},
+ {c:'MOVWF PORTA',cm:'show switches',isr:1,f:c=>{c.PORTA=c.W}},
+ {c:'CALL  WAIT',cm:'hold 0.8 s',isr:1,delay:18},
+ {c:'BCF   INTCON,RBIF',cm:'clear flag!',isr:1,bug:'rb',f:c=>{c.RBIF=0}},
+ {c:'GOTO  EXIT',isr:1,f:()=>'EXIT'},
+ {l:'INT_ISR',c:'MOVLW 0x1F',cm:'all LEDs',isr:1,f:c=>{c.W=0x1F}},
+ {c:'MOVWF PORTA',cm:'ON',isr:1,f:c=>{c.PORTA=c.W}},
+ {c:'CALL  WAIT',cm:'hold 0.8 s',isr:1,delay:18},
+ {c:'BCF   INTCON,INTF',cm:'clear flag!',isr:1,bug:'int',f:c=>{c.INTF=0}},
+ {l:'EXIT',c:'SWAPF S_TEMP,W',isr:1,f:c=>{c.W=((c.ST<<4)|(c.ST>>4))&255}},
+ {c:'MOVWF STATUS',cm:'restore STATUS',isr:1,f:c=>{c.STATUS=c.W}},
+ {c:'SWAPF W_TEMP,F',isr:1,f:c=>{c.WT=((c.WT<<4)|(c.WT>>4))&255}},
+ {c:'SWAPF W_TEMP,W',cm:'restore W',isr:1,f:c=>{c.W=((c.WT<<4)|(c.WT>>4))&255}},
+ {c:'RETFIE',cm:'GIE=1, back',isr:1,retfie:1},
+ {l:'MAIN',c:'BSF   STATUS,RP0',cm:'bank 1',f:c=>{c.STATUS|=0x20}},
+ {c:'CLRF  TRISA',cm:'RA = out'},
+ {c:'MOVLW 0x3F',cm:'pull-ups ON',f:c=>{c.W=0x3F}},
+ {c:'MOVWF OPTION_REG',cm:'INT on ↓',f:c=>{c.INTEDG=0}},
+ {c:'BCF   STATUS,RP0',cm:'bank 0',f:c=>{c.STATUS&=~0x20}},
+ {c:'MOVF  PORTB,W',cm:'sync RB',f:c=>{c.latch=c.rbHi;c.W=c.portb()}},
+ {c:'MOVLW 0x98',cm:'GIE INTE RBIE',f:c=>{c.W=0x98}},
+ {c:'MOVWF INTCON',cm:'IRQs ON',en:1,f:c=>{c.INTF=0;c.RBIF=0;c.GIE=c.want.GIE;c.INTE=c.want.INTE;c.RBIE=c.want.RBIE}},
+ {c:'MOVLW 0x15',cm:'LEDs 10101',f:c=>{c.W=0x15}},
+ {l:'LOOP',c:'MOVWF PORTA',cm:'show W',f:c=>{c.PORTA=c.W}},
+ {c:'CALL  DELAY',cm:'0.2 s',delay:6},
+ {c:'XORLW 0x1F',cm:'flip 5 LEDs',f:c=>{c.W^=0x1F}},
+ {c:'GOTO  LOOP',f:()=>'LOOP'}];
+(function(){let a=0;for(const L of P){if(L.org!==undefined){a=L.org;L.addr=null;continue}L.addr=a++}})();
+const IDX={};P.forEach((L,i)=>{if(L.l)IDX[L.l]=i});
+const firstCode=i=>{while(P[i]&&P[i].org!==undefined)i++;return i};
+
+/* ---------- CPU / hardware state ---------- */
+let C;
+function reset(){C={pc:firstCode(0),W:0,WT:0,ST:0,STATUS:0x18,PAT:0,COUNT:0,PORTA:0,GIE:0,INTE:0,RBIE:0,INTF:0,RBIF:0,INTEDG:1,
+  rb0:1,rbHi:0xF,latch:0xF,stack:[],dly:0,inISR:false,phase:0,cause:'',want:C?C.want:{GIE:1,INTE:1,RBIE:1},bug:C?C.bug:{int:false,rb:false},
+  hist:[],log:[],cycles:0,prev:{}};
+  C.portb=()=>(C.rbHi<<4)|(C.rb0?1:0)|0x0E;
+  log('Reset: PC = 0x000');render()}
+
+function log(t){C.log.unshift(`<span style="color:var(--muted)">${String(C.cycles).padStart(4,' ')}</span> ${t}`);if(C.log.length>80)C.log.pop()}
+
+/* hardware: edges and mismatches set the flags at any time */
+function setRB0(v){if(v===C.rb0)return;const fall=C.rb0===1&&v===0,rise=C.rb0===0&&v===1;C.rb0=v;
+  if((C.INTEDG===0&&fall)||(C.INTEDG===1&&rise)){if(!C.INTF)log(`RB0 ${fall?'falling':'rising'} edge → <b>INTF = 1</b>`);C.INTF=1}
+  else log(`RB0 ${fall?'falling':'rising'} edge (ignored: INTEDG = ${C.INTEDG})`);
+  sample();render()}
+function setRBhi(v){C.rbHi=v;checkRB();sample();render()}
+function checkRB(){if(C.rbHi!==C.latch&&!C.RBIF){C.RBIF=1;log(`RB7..RB4 = ${B(C.rbHi,4)} ≠ last read ${B(C.latch,4)} → <b>RBIF = 1</b>`)}}
+const irqPending=()=>(C.INTE&&C.INTF)||(C.RBIE&&C.RBIF);
+const irqReq=()=>C.GIE&&irqPending();
+
+/* one instruction cycle */
+function step(){
+  C.prev={W:C.W,PORTA:C.PORTA,ST:C.ST,WT:C.WT};
+  // interrupt acceptance is shown in three visible phases
+  if(C.phase===1){C.phase=2;C.stack.push({ret:C.pc,dly:C.dly,irq:1});C.GIE=0;log(`push PC 0x${H2(P[C.pc].addr)} on the stack, <b>GIE = 0</b>`);C.cycles++;sample();render();return}
+  if(C.phase===2){C.phase=0;C.pc=IDX.ISR;C.dly=0;C.inISR=true;log(`PC ← <b>0x004</b> (interrupt vector)`);C.cycles++;sample();render();return}
+  const L=P[C.pc];C.cycles++;
+  if(L.delay){if(!C.dly)C.dly=L.delay;C.dly--;if(C.dly<=0){C.dly=0;C.pc++}}
+  else if(L.ret){const r=C.stack.pop();C.pc=r?r.ret:IDX.LOOP}
+  else if(L.call){C.stack.push({ret:C.pc+1});C.pc=IDX[L.call]}
+  else if(L.retfie){const r=C.stack.pop();C.pc=r.ret;C.dly=r.dly||0;C.GIE=1;C.inISR=C.stack.some(s=>s.isr);log(`RETFIE: pop PC 0x${H2(P[C.pc].addr)}, <b>GIE = 1</b> → back to the main program`);C.inISR=false}
+  else if(L.bug&&C.bug[L.bug]){C.pc++}
+  else{const r=L.f?L.f(C):null;if(r===SKIP)C.pc+=2;else if(typeof r==='string')C.pc=IDX[r];else C.pc++}
+  if(L.en){const off=['GIE','INTE','RBIE'].filter(k=>!C.want[k]);if(off.length)log(`${off.join(', ')} left at 0 (disabled in the Registers panel)`)}
+  checkRB();
+  // check for an interrupt request at the end of every instruction
+  if(C.phase===0&&irqReq()){C.phase=1;C.cause=C.INTE&&C.INTF?'RB0/INT':'RB port change';log(`⚡ <b>interrupt request</b> (${C.cause}): current instruction completes`)}
+  sample();render()}
+
+/* ---------- history for the timing diagram ---------- */
+function sample(){C.hist.push({rb0:C.rb0,intf:C.INTF,rbhi:B(C.rbHi,4),rbif:C.RBIF,gie:C.GIE,isr:C.inISR||C.phase?1:0,pa:C.PORTA});if(C.hist.length>400)C.hist.shift()}
+
+/* ---------- rendering ---------- */
+const wv=v=>v?'w v1':'w';
+function circuit(){const pb=C.rb0,pa=C.PORTA;let s=`<svg class="sv" viewBox="0 0 620 360">`;
+  // VDD rail
+  s+=`<path class="w v1" d="M40,26 H160"/><text class="tm" x="40" y="18">VDD +5 V</text>`;
+  // RB0 button with external 10k pull-up
+  s+=`<path class="w v1" d="M70,26 V40"/><rect x="62" y="40" width="16" height="44" rx="2" fill="var(--card)" stroke="var(--ink)" stroke-width="1.8"/><text class="tm" x="84" y="66">10k</text>
+   <path class="${wv(pb)}" d="M70,84 V110 H232"/><circle cx="70" cy="110" r="3.5" fill="${pb?'var(--hi)':'var(--lo)'}"/>
+   <path class="${wv(pb)}" d="M70,110 V128"/>
+   <g class="click" id="btn0"><rect x="34" y="124" width="72" height="52" rx="8" fill="transparent"/>
+    <circle cx="70" cy="134" r="4" fill="var(--ink)"/><circle cx="70" cy="166" r="4" fill="var(--ink)"/>
+    <path d="M${pb?54:60},${pb?140:150} L86,${pb?140:150}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" transform="${pb?'':'translate(0,0)'}"/>
+    <path d="M70,${pb?140:150} V${pb?128:140}" stroke="var(--ink)" stroke-width="2.4"/><rect x="62" y="${pb?118:130}" width="16" height="8" rx="2" fill="${pb?'var(--soft)':'var(--hi)'}" stroke="var(--ink)" stroke-width="1.6"/></g>
+   <path class="w" d="M70,170 V188 M58,188 H82 M62,193 H78 M66,198 H74"/>
+   <text class="tx" x="112" y="140">RB0/INT</text><text class="tm" x="112" y="156">push button</text><text class="tm" x="112" y="170">${pb?'released: pin = 1':'pressed: pin = 0'}</text>`;
+  // RB4..RB7 switches to GND (internal weak pull-ups)
+  for(let i=0;i<4;i++){const b=7-i,v=(C.rbHi>>(3-i))&1,y=220+i*34;const on=v===0;
+   s+=`<path class="${wv(v)}" d="M150,${y} H232"/><circle cx="150" cy="${y}" r="3.5" fill="${v?'var(--hi)':'var(--lo)'}"/>
+    <g class="click" data-sw="${3-i}"><rect x="50" y="${y-14}" width="92" height="28" rx="14" fill="${on?'var(--hi)':'var(--soft)'}" stroke="var(--ink)" stroke-width="1.6"/><circle cx="${on?126:66}" cy="${y}" r="10" fill="#fff" stroke="var(--ink)" stroke-width="1.5"/><text x="${on?78:110}" y="${y+4}" text-anchor="middle" style="font:700 11px var(--mono);fill:${on?'#fff':'var(--muted)'}">${on?'ON':'OFF'}</text></g>
+    <text class="tm" x="160" y="${y-5}">RB${b}</text>`}
+  s+=`<text class="tm" x="40" y="356">switches pull RB7..RB4 to GND; weak pull-ups (RBPU = 0) hold them at 1 when OFF</text>`;
+  // the chip
+  s+=`<rect class="chip" x="232" y="40" width="150" height="300" rx="10"/><circle cx="307" cy="52" r="5" fill="#46505f"/>
+   <text x="307" y="78" text-anchor="middle" style="font:700 15px var(--mono);fill:#e6ebf2">PIC16F84A</text>
+   <text x="242" y="114" style="font:600 11px var(--mono);fill:#c9d2de">6 RB0/INT</text>`;
+  for(let i=0;i<4;i++)s+=`<text x="242" y="${224+i*34}" style="font:600 11px var(--mono);fill:#c9d2de">${13-i} RB${7-i}</text>`;
+  const st=C.phase?'⚡ IRQ':C.inISR?'ISR':'MAIN';
+  s+=`<rect x="262" y="150" width="90" height="44" rx="6" fill="${C.phase?'var(--irq)':C.inISR?'#5a2d86':'#1f5c36'}"/><text x="307" y="170" text-anchor="middle" style="font:700 14px var(--mono);fill:#fff">${st}</text><text x="307" y="186" text-anchor="middle" style="font:500 10.5px var(--mono);fill:#e6ebf2">PC 0x${H2(P[C.pc].addr??0)}</text>`;
+  // PORTA LEDs
+  const pins=[17,18,1,2,3];
+  for(let i=0;i<5;i++){const y=100+i*48,v=(pa>>i)&1;
+   s+=`<text x="372" y="${y+4}" text-anchor="end" style="font:600 11px var(--mono);fill:#c9d2de">RA${i} ${pins[i]}</text>
+    <path class="${wv(v)}" d="M382,${y} H420"/><rect x="420" y="${y-7}" width="34" height="14" rx="2" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/><path class="${wv(v)}" d="M454,${y} H478"/>
+    <path d="M478,${y-10} L478,${y+10} L496,${y} Z" fill="${v?'#ff3b30':'var(--soft)'}" stroke="var(--ink)" stroke-width="1.6"/><path d="M496,${y-10} V${y+10}" stroke="var(--ink)" stroke-width="2"/>
+    ${v?`<circle cx="488" cy="${y}" r="20" fill="#ff3b30" opacity=".22"/>`:''}<path class="w" d="M496,${y} H540 V${y+12} M532,${y+12} H548 M535,${y+16} H545"/>
+    <text class="tm" x="556" y="${y+4}">LED${i}</text>`}
+  s+=`<text class="tm" x="420" y="88">330 Ω</text><text class="tm" x="420" y="40">PORTA = ${B(pa,5)}</text></svg>`;
+  $('#cir').innerHTML=s;
+  const b=$('#btn0');const down=e=>{e.preventDefault();setRB0(0)},up=e=>{e.preventDefault();setRB0(1)};
+  b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointerleave',()=>{if(C.rb0===0)setRB0(1)});
+  document.querySelectorAll('[data-sw]').forEach(g=>g.addEventListener('click',()=>setRBhi(C.rbHi^(1<<+g.dataset.sw))))}
+
+function logic(){const and=(x,y)=>`<path class="g" d="M${x},${y-15} H${x+18} A15,15 0 0 1 ${x+18},${y+15} H${x} Z"/>`;
+  const or=(x,y)=>`<path class="g" d="M${x},${y-34} Q${x+16},${y} ${x},${y+34} Q${x+40},${y+34} ${x+62},${y} Q${x+40},${y-34} ${x},${y-34} Z"/>`;
+  const rows=[['T0IF','T0IE',0,0,true],['INTF','INTE',C.INTF,C.INTE,false],['RBIF','RBIE',C.RBIF,C.RBIE,false],['EEIF','EEIE',0,0,true]];
+  let s=`<svg class="sv" viewBox="0 0 620 190">`,ys=[34,78,122,166];const outs=[];
+  rows.forEach(([f,e,fv,ev,dim],i)=>{const y=ys[i],o=fv&&ev?1:0;outs.push(o);
+   s+=`<text x="${dim?20:20}" y="${y-4}" style="font:600 12px var(--mono);fill:${dim?'var(--line)':fv?'var(--irq)':'var(--muted)'}">${f}=${fv}</text><text x="${20}" y="${y+16}" style="font:600 12px var(--mono);fill:${dim?'var(--line)':ev?'var(--hi)':'var(--muted)'}">${e}=${ev}</text>
+    <path class="${dim?'w':fv?'w v1':'w'}" style="${dim?'stroke:var(--line)':''}" d="M86,${y-7} H140"/><path class="${dim?'w':ev?'w v1':'w'}" style="${dim?'stroke:var(--line)':''}" d="M86,${y+7} H140"/>
+    ${and(140,y).replace('class="g"',dim?'class="g dim"':'class="g"')}<path class="${o?'w irq':'w'}" style="${dim?'stroke:var(--line)':''}" d="M173,${y} H200 V${100+(i-1.5)*14} H250"/>`});
+  const any=outs.some(Boolean)?1:0,req=any&&C.GIE?1:0;
+  s+=`${or(244,100)}<path class="${any?'w irq':'w'}" d="M306,100 H360"/><text class="tm" x="312" y="92">pending</text>
+   <text x="300" y="168" style="font:600 12px var(--mono);fill:${C.GIE?'var(--hi)':'var(--muted)'}">GIE=${C.GIE}</text><path class="${C.GIE?'w v1':'w'}" d="M340,164 H346 V114 H360"/>
+   ${and(360,107)}<path class="${req?'w irq':'w'}" d="M393,107 H450"/>
+   <rect x="450" y="86" width="150" height="42" rx="8" fill="${req?'var(--irq)':'var(--soft)'}" stroke="${req?'var(--irq)':'var(--line)'}"/><text x="525" y="104" text-anchor="middle" style="font:700 13px var(--ui);fill:${req?'#fff':'var(--muted)'}">Interrupt to CPU</text><text x="525" y="120" text-anchor="middle" style="font:500 11px var(--mono);fill:${req?'#fff':'var(--muted)'}">${req?'→ vector 0x004':C.inISR?'GIE = 0 inside ISR':'idle'}</text>
+   <text class="tm" x="450" y="160">T0IF, EEIF unused here</text></svg>`;
+  $('#logic').innerHTML=s}
+
+function codeHL(t){return esc(t).replace(/\b(GOTO|CALL|RETURN|RETFIE|MOVWF|MOVF|MOVLW|SWAPF|BTFSC|BTFSS|BCF|BSF|CLRF|DECFSZ|RLF|ANDLW|XORLW|IORLW|ORG)\b/g,'<span class="k">$1</span>').replace(/(0x[0-9A-F]+|\.\d+)/g,'<span class="n">$1</span>')}
+function code(){const ret=C.stack.find(e=>e.irq);const act=C.phase===2||C.inISR?'I':'M';
+  const html={M:'',I:''};
+  P.forEach((L,i)=>{const w=L.isr?'I':'M';const cur=i===C.pc&&C.phase!==2&&w===act;const bug=L.bug&&C.bug[L.bug];const isRet=ret&&ret.ret===i;
+   const ins=codeHL(L.c);const pad=' '.repeat(Math.max(1,17-L.c.length));
+   html[w]+=`<span class="ln${cur?' pc':''}${cur&&L.isr?' inisr':''}${bug?' bug':''}${isRet&&!cur?' ret':''}"><span class="ad">${L.addr!==null&&L.addr!==undefined?H2(L.addr):''}</span><span class="lb">${L.l||''}</span><span>${ins}${L.cm?`${pad}<span class="c">; ${esc(L.cm)}</span>`:''}${cur&&L.delay?`<span class="c"> ${C.dly}</span>`:''}</span></span>`});
+  for(const w of ['M','I']){const el=$('#code'+w);el.innerHTML=html[w];const cur=el.querySelector('.pc')||el.querySelector('.ret');if(cur){const r=cur.offsetTop;if(r<el.scrollTop+20||r>el.scrollTop+el.clientHeight-40)el.scrollTop=Math.max(0,r-el.clientHeight/2)}}
+  $('#wM').classList.toggle('act',act==='M');$('#wI').classList.toggle('act',act==='I');
+  $('#wMs').textContent=act==='M'?(C.phase===1?'finishing this instruction…':'running'):'paused · ⏎ = return address';
+  $('#wIs').textContent=act==='I'?'running · GIE = 0':'waiting for an interrupt'}
+
+function banner(){const b=$('#ban');
+  if(C.phase){b.className='banner irq';b.innerHTML=`⚡ Interrupt request: ${C.cause}<span class="st">${C.phase===1?'saving the return address…':'jumping to the vector…'}</span>`}
+  else if(C.inISR){const L=P[C.pc];b.className='banner isr';b.innerHTML=`In the interrupt service routine${C.pc>=IDX.INT_ISR&&C.pc<IDX.EXIT?': RB0 button handler':C.pc>=IDX.RB_ISR&&C.pc<IDX.INT_ISR?': port-change handler':''}<span class="st">GIE = 0: other interrupts wait</span>`}
+  else{b.className='banner main';b.innerHTML=`Main program: alternating pattern on PORTA<span class="st">${C.GIE?'interrupts enabled':'GIE = 0: interrupts off'}</span>`}
+  const ph=[['flag set',C.INTF||C.RBIF],['GIE·xxIE·xxIF = 1',C.phase===1],['push PC, GIE = 0',C.phase===2],['PC = 0x004',C.inISR&&C.pc<=IDX.ISR+2],['ISR runs',C.inISR],['clear flag',/BCF\s+INTCON,(INTF|RBIF)/.test(P[C.pc].c)&&C.inISR],['RETFIE',P[C.pc].retfie&&C.inISR]];
+  $('#steps').innerHTML=ph.map(([t,on])=>`<span class="${on?'on':''}">${t}</span>`).join('')}
+
+function regs(){const p=C.prev||{};const reg=(n,v,k)=>`<div class="reg${p[k]!==undefined&&p[k]!==v?' chg':''}"><span>${n}</span><b>${H2(v)}</b></div>`;
+  const bits=(name,arr)=>`<div class="bits"><span class="nm">${name}</span>${arr.map(([n,v,cls,key])=>`<div class="bt ${cls||''} ${v?'one':''}" ${key?`data-k="${key}" role="button" tabindex="0" title="click to ${cls.includes('flag')?'set/clear the flag':'enable/disable'}"`:''}><small>${n}</small><b>${v}</b></div>`).join('')}</div>`;
+  let h=`<div class="regs">${reg('W',C.W,'W')}${reg('W_TEMP',C.WT,'WT')}${reg('S_TEMP',C.ST,'ST')}${reg('PORTA',C.PORTA,'PORTA')}</div>`;
+  h+=bits('INTCON',[['GIE',C.GIE,'en','GIE'],['EEIE',0,'na'],['T0IE',0,'na'],['INTE',C.INTE,'en','INTE'],['RBIE',C.RBIE,'en','RBIE'],['T0IF',0,'na flag'],['INTF',C.INTF,'en flag','INTF'],['RBIF',C.RBIF,'en flag','RBIF']]);
+  h+=bits('OPTION',[['RBPU',0,''],['INTEDG',C.INTEDG,'en','INTEDG'],['T0CS',1,'na'],['T0SE',1,'na'],['PSA',1,'na'],['PS2',1,'na'],['PS1',1,'na'],['PS0',1,'na']]);
+  h+=`<div class="lbl">Hardware stack (8 levels) · PC = 0x${H2(P[C.pc].addr??0)}</div><div class="stk">${[...Array(8)].map((_,i)=>{const e=C.stack[i];return `<div class="${e?'u':''}" title="${e?'return to 0x'+H2(P[e.ret].addr):'empty'}">${e?H2(P[e.ret].addr):'—'}</div>`}).join('')}</div>`;
+  h+=`<div class="opts"><label class="opt"><input type="checkbox" id="bInt" ${C.bug.int?'checked':''}> Bug: ISR forgets <code>BCF INTCON,INTF</code></label><label class="opt"><input type="checkbox" id="bRb" ${C.bug.rb?'checked':''}> Bug: ISR forgets <code>BCF INTCON,RBIF</code></label></div>
+  <p style="font-size:12px;color:var(--muted);margin:0">Click GIE, INTE or RBIE to disable/enable an interrupt source. Click INTEDG to choose the edge (0 = falling = press, 1 = rising = release).</p>`;
+  $('#regs').innerHTML=h;
+  $('#regs').querySelectorAll('[data-k]').forEach(el=>el.onclick=()=>{const k=el.dataset.k;
+    if(k==='INTEDG'){C.INTEDG^=1;log(`INTEDG = ${C.INTEDG}: interrupt on the ${C.INTEDG?'rising':'falling'} edge of RB0`)}
+    else if(k==='INTF'||k==='RBIF'){C[k]^=1;log(`${k} set to ${C[k]} by hand`)}
+    else{C[k]^=1;C.want[k]=C[k];log(`${k} = ${C[k]} (${C[k]?'enabled':'disabled'})`)}
+    if(C.phase===0&&irqReq()&&!C.inISR){C.phase=1;C.cause=C.INTE&&C.INTF?'RB0/INT':'RB port change';log(`⚡ <b>interrupt request</b> (${C.cause})`)}
+    sample();render()});
+  $('#bInt').onchange=e=>{C.bug.int=e.target.checked;render()};$('#bRb').onchange=e=>{C.bug.rb=e.target.checked;render()}}
+
+function waveSVG(sigs,{cols,w,h,label,isr}){const W=label+cols*w,Hh=sigs.length*h+6;const col=['#ffd43b','#c99bff','#4dabf7','#c99bff','#69db7c','#ff922b','#ff6b6b'];
+  let s=`<svg class="wave" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="xMinYMin meet">`;
+  const iv=isr.slice(-cols),off=cols-iv.length;iv.forEach((b,k)=>{if(b)s+=`<rect class="isrband" x="${label+(off+k)*w}" y="0" width="${w+0.5}" height="${Hh}"/>`});
+  for(let k=0;k<=cols;k+=4)s+=`<line class="wg" x1="${label+k*w}" y1="0" x2="${label+k*w}" y2="${Hh}"/>`;
+  sigs.forEach((g,i)=>{const y0=i*h+4,hi=y0+3,lo=y0+h-7,mid=(hi+lo)/2,c=col[i%col.length];s+=`<text class="wl" x="4" y="${y0+h/2+2}">${esc(g.n)}</text>`;
+   const v=g.v.slice(-cols),o=cols-v.length;
+   if(g.bus){let k=0;while(k<v.length){let j=k;while(j+1<v.length&&v[j+1]===v[k])j++;const x1=label+(o+k)*w,x2=label+(o+j+1)*w,e=3;
+      s+=`<path class="wb" stroke="${c}" d="M${x1},${mid} L${x1+e},${hi} H${x2-e} L${x2},${mid} L${x2-e},${lo} H${x1+e} Z"/>`;if(x2-x1>26)s+=`<text class="wt" x="${(x1+x2)/2}" y="${mid+4}" text-anchor="middle">${esc(v[k])}</text>`;k=j+1}}
+   else{let d='',py=null;v.forEach((b,k)=>{const x=label+(o+k)*w,y=b?hi:lo;if(py===null)d+=`M${x},${y}`;else if(py!==y)d+=`L${x},${py} L${x},${y}`;d+=` L${x+w},${y}`;py=y});s+=`<path class="wp" stroke="${c}" d="${d}"/>`}});
+  return s+'</svg>'}
+function wave(){const el=$('#wave'),W=Math.max(300,el.clientWidth-12),Hh=Math.max(120,el.clientHeight-8),label=92;const cols=Math.max(20,Math.floor((W-label)/9));const w=(W-label)/cols;
+  const Hs=C.hist,sig=[{n:'RB0 pin',v:Hs.map(h=>h.rb0)},{n:'INTF',v:Hs.map(h=>h.intf)},{n:'RB7..4',v:Hs.map(h=>h.rbhi),bus:1},{n:'RBIF',v:Hs.map(h=>h.rbif)},{n:'GIE',v:Hs.map(h=>h.gie)},{n:'PORTA',v:Hs.map(h=>B(h.pa,5)),bus:1}];
+  el.innerHTML=waveSVG(sig,{cols,w,h:Math.min(30,(Hh-6)/sig.length),label,isr:Hs.map(h=>h.isr)})}
+
+function render(){circuit();logic();code();banner();regs();wave();$('#log').innerHTML=C.log.map(t=>`<div>${t}</div>`).join('')}
+
+/* ---------- run control ---------- */
+let running=true,timer=0;
+function sched(){clearTimeout(timer);if(running)timer=setTimeout(()=>{step();sched()},1000/+$('#spd').value)}
+$('#bRun').onclick=()=>{running=!running;$('#bRun').textContent=running?'❚❚ Pause':'▶ Run';sched()};
+$('#bStep').onclick=()=>{running=false;$('#bRun').textContent='▶ Run';clearTimeout(timer);step()};
+$('#bReset').onclick=()=>{reset();sched()};
+$('#spd').oninput=e=>{$('#spdV').textContent=e.target.value};
+$('#bClr').onclick=()=>{C.log=[];render()};
+document.addEventListener('keydown',e=>{if(e.target.matches('input'))return;if(e.key===' '&&!e.repeat){e.preventDefault();setRB0(0)}});
+document.addEventListener('keyup',e=>{if(e.key===' '){e.preventDefault();setRB0(1)}});
+
+const DW=1600,DH=900;
+function fit(){const app=$('#app'),vw=innerWidth,vh=innerHeight,on=vw>=1000&&vw/vh>=1.25;document.documentElement.classList.toggle('fit',on);
+  if(on){const k=Math.min(vw/DW,vh/DH);app.style.transform=`scale(${k})`;app.style.left=Math.max(0,(vw-DW*k)/2)+'px';app.style.top=Math.max(0,(vh-DH*k)/2)+'px'}else{app.style.transform='';app.style.left='';app.style.top=''}
+  if(C)wave()}
+addEventListener('resize',fit);
+C=null;reset();fit();sched();
+}
+</script>
+</body>
+</html>
