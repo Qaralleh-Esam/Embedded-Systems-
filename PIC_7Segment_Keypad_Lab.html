@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIC 7-Segment &amp; Keypad Lab</title>
+<meta name="description" content="Animated PIC lab: multiplexing four 7-segment displays (PORTD segments, RA0–RA3 digit select) and scanning a 4×3 keypad with pull-up resistors, each with a live schematic, flowchart, mikroC code and timing diagram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* VOICE: a teaching lab bench, calm and exact.
+   IDEA: slow the microcontroller down until students can see multiplexing and scanning happen.
+   PICTURE: the textbook schematics, live: wires coloured by logic level, LEDs glowing, keys pressable.
+   COLOUR and TYPE: IBM Plex; orange = logic 1 / active, grey = logic 0, violet = the current step.
+   LAYOUT: one tab per device: circuit + timing | flowchart | code + controls. */
+:root{
+  --bg:#eef1f5;--card:#fff;--ink:#121a26;--muted:#5d6979;--line:#d6dce4;--soft:#f4f6f9;--accent:#0b5cad;--accent-soft:#e3eefa;
+  --hi:#e8590c;--lo:#8792a2;--step:#7b2cbf;--step-soft:#f2e8fb;--ok:#1f7a33;--okbg:#e9f7ee;--bad:#c62828;--badbg:#fdecec;
+  --wave:#0f1622;--wgrid:#223042;--code:#0f1622;--codeink:#d5dde8;--led:#ff3b2f;--ledoff:#3a2424;--disp:#1c1f24;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;--ui:'IBM Plex Sans',system-ui,sans-serif;--cond:'IBM Plex Sans Condensed','IBM Plex Sans',sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{--bg:#0f141b;--card:#171e28;--ink:#e6ebf2;--muted:#9aa6b6;--line:#2a3442;--soft:#1d2531;--accent:#5aa9f0;--accent-soft:#1c2c40;--lo:#5d6979;--step:#c99bff;--step-soft:#2a1f3a;--okbg:#14291b;--badbg:#311717;--ok:#6fd08c;--bad:#ff8a80}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--ink);font:14px/1.45 var(--ui);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:flex;flex-direction:column;gap:10px;padding:12px 16px 16px;max-width:1600px;margin:0 auto}
+header{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+h1{font:700 26px/1 var(--cond);margin:0}h1 span{color:var(--accent)}
+.sub{font:500 11.5px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:3px}
+.tabs{display:flex;gap:4px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:3px}
+.tab{border:0;background:none;padding:7px 16px;border-radius:8px;cursor:pointer;font:600 14px var(--ui);color:var(--muted)}
+.tab[aria-selected="true"]{background:var(--card);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.ctl{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:7px;padding:6px 13px;cursor:pointer;font-weight:600;font-size:13px}
+.btn.ghost{background:none;color:var(--accent)}
+.speed{display:flex;align-items:center;gap:6px;font:12px var(--mono);color:var(--muted)}
+.speed input{accent-color:var(--accent);width:130px}#spdv{min-width:118px}
+.pane{display:grid;grid-template-columns:minmax(0,1fr) 340px 470px;grid-template-rows:minmax(0,1fr) 215px;gap:10px;min-height:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.card>h2{font:600 15px var(--ui);margin:0;padding:9px 13px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px}
+.card>h2 small{margin-left:auto;font:400 11.5px var(--mono);color:var(--muted)}
+.body{padding:10px 12px;min-height:0}
+svg text{font-family:var(--mono)}
+.sch{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:4px}
+.sch svg{width:100%;height:100%}
+.flow{flex:1;min-height:0;padding:6px;display:flex}
+.flow svg{width:100%;height:100%}
+.fn rect,.fn path{fill:var(--soft);stroke:var(--muted);stroke-width:1.2;transition:fill .2s,stroke .2s}
+.fn text{fill:var(--ink);font-size:11.5px;text-anchor:middle;dominant-baseline:middle}
+.fn.on rect,.fn.on path{fill:var(--step-soft);stroke:var(--step);stroke-width:2.6}
+.fn.on text{fill:var(--step);font-weight:600}
+.fe{fill:none;stroke:var(--muted);stroke-width:1.3}
+.fl{font-size:10.5px;fill:var(--muted)}
+pre.code{margin:0;font:12px/19px var(--mono);background:var(--code);color:var(--codeink);overflow:auto;padding:6px 0;flex:1;min-height:0}
+.code .ln{display:block;white-space:pre;padding:0 8px 0 10px;border-left:3px solid transparent}
+.code .ln.pc{background:#3a2a55;border-left-color:#c99bff}
+.code .ln.dim{opacity:.4;text-decoration:line-through}
+.code .k{color:#7cc4ff;font-weight:600}.code .c{color:#7f9a7f;font-style:italic}.code .n{color:#ffcf70}.code .r{color:#e7a6ff}
+.wave{flex:1;min-height:0;background:var(--wave);position:relative}
+.wave svg{position:absolute;inset:0;width:100%;height:100%}
+.note{font-size:12.5px;color:var(--muted);line-height:1.45}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+label.chk{display:flex;gap:6px;align-items:center;font-size:13px;cursor:pointer}
+input[type=text]{width:86px;border:1px solid var(--line);border-radius:7px;padding:4px 8px;background:var(--soft);font:600 16px var(--mono);letter-spacing:.12em}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.stat{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+.stat b{display:block;font:600 15px var(--mono)}.stat span{font-size:11px;color:var(--muted)}
+.enc{display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:start}
+.enc svg .sg{cursor:pointer}
+.tbl{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}
+.tbl button{border:1px solid var(--line);background:var(--soft);border-radius:6px;padding:2px 0;cursor:pointer;font:500 11px/1.25 var(--mono)}
+.tbl button b{display:block;font-size:13px}
+.tbl button.on{background:var(--hi);border-color:var(--hi);color:#fff}
+.bits{font:500 12px var(--mono);margin:6px 0 4px;display:flex;gap:2px}
+.bits span{width:27px;text-align:center;border:1px solid var(--line);border-radius:4px;padding:1px 0;background:var(--soft)}
+.bits span.on{background:var(--hi);border-color:var(--hi);color:#fff}
+.bits span i{display:block;font-style:normal;font-size:9.5px;color:var(--muted)}.bits span.on i{color:#ffe3d1}
+.lcd{background:#1e3b1e;color:#b8f5a0;font:600 22px var(--mono);letter-spacing:.18em;border-radius:8px;padding:6px 12px;min-height:44px;box-shadow:inset 0 0 0 3px #0e220e;display:flex;align-items:center;justify-content:space-between}
+.lcd small{font-size:11px;letter-spacing:0;color:#7fbf70}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font:12.5px var(--mono);margin-top:8px}
+.kv b{font-weight:600}
+.banner{padding:7px 12px;font-size:13px;background:var(--step-soft);color:var(--step);border-bottom:1px solid var(--line);font-weight:600;min-height:34px}
+.key{cursor:pointer}
+.key rect{transition:fill .15s}
+html.fit,html.fit body{height:100%;overflow:hidden}
+html.fit .app{position:absolute;top:0;left:0;width:1600px;height:900px;max-width:none;transform-origin:0 0}
+html.fit .tabpane{flex:1;min-height:0}html.fit .pane{height:100%}
+@media (max-width:1180px){html:not(.fit) .pane{grid-template-columns:1fr;grid-template-rows:none}html:not(.fit) .card{min-height:260px}html:not(.fit) .sch{height:460px}html:not(.fit) .flow{height:640px}html:not(.fit) pre.code{max-height:520px}html:not(.fit) .wave{height:200px}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+ <header>
+  <div><h1>PIC <span>7-Segment &amp; Keypad</span> Lab</h1><div class="sub">multiplexed displays · matrix keypad scanning · PIC16F877 · mikroC</div></div>
+  <div class="tabs" role="tablist">
+   <button class="tab" role="tab" id="t-seg" aria-selected="true" aria-controls="p-seg">7-Segment Displays</button>
+   <button class="tab" role="tab" id="t-key" aria-selected="false" aria-controls="p-key">Keypad</button>
+  </div>
+  <div class="ctl">
+   <button class="btn" id="bRun">▶ Run</button><button class="btn ghost" id="bStep">Step</button><button class="btn ghost" id="bReset">Reset</button>
+   <label class="speed">speed <input type="range" id="spd" min="0" max="100" value="20"><span id="spdv"></span></label>
+  </div>
+ </header>
+
+ <!-- =================== 7-SEGMENT TAB =================== -->
+ <section class="tabpane" id="p-seg" role="tabpanel" aria-labelledby="t-seg">
+  <div class="pane">
+   <section class="card" style="grid-row:1"><h2>Circuit <small>PORTD → segments (common to all) · RA0–RA3 → digit transistors</small></h2>
+    <div class="banner" id="segBan"></div><div class="sch"><svg id="segSch" viewBox="0 72 860 375"></svg></div></section>
+   <section class="card" style="grid-row:1 / 3"><h2>Flowchart <small>multiplexing loop</small></h2><div class="flow"><svg id="segFlow" viewBox="0 0 330 670"></svg></div></section>
+   <div style="grid-row:1 / 3;display:flex;flex-direction:column;gap:10px;min-height:0">
+    <section class="card" style="flex:1"><h2>mikroC code <small>violet = executing</small></h2><pre class="code" id="segCode"></pre></section>
+    <section class="card" style="flex:none"><h2>Number &amp; segment codes <small>common cathode: 1 = segment ON</small></h2>
+     <div class="body">
+      <div class="row"><label>n = <input type="text" id="num" value="2026" maxlength="4" inputmode="numeric"></label>
+       <label class="chk"><input type="checkbox" id="blank" checked> blank before switching (no ghosting)</label></div>
+      <div class="stats"><div class="stat"><b id="stDig">—</b><span>digit now ON</span></div><div class="stat"><b>50 Hz</b><span>refresh / display (4 × 5 ms)</span></div><div class="stat"><b>25 %</b><span>duty cycle per display</span></div></div>
+      <div class="enc" style="margin-top:10px">
+       <svg id="encSvg" viewBox="0 0 120 170"></svg>
+       <div><div class="note">Click the segments, or pick a character:</div>
+        <div class="bits" id="encBits"></div><div style="font:600 13px var(--mono);margin-bottom:6px">PORTD = <span id="encHex">0x3F</span></div>
+        <div class="tbl" id="encTbl"></div></div>
+      </div>
+     </div></section>
+   </div>
+   <section class="card" style="grid-row:2;grid-column:1"><h2>Timing diagram <small>each display is ON only while its RA line is high</small></h2><div class="wave" id="segWave"></div></section>
+  </div>
+ </section>
+
+ <!-- =================== KEYPAD TAB =================== -->
+ <section class="tabpane" id="p-key" role="tabpanel" aria-labelledby="t-key" hidden>
+  <div class="pane">
+   <section class="card" style="grid-row:1"><h2>Circuit <small>click a key to press it · rows RB7–RB4 in · columns RB3–RB1 out</small></h2>
+    <div class="banner" id="keyBan"></div><div class="sch"><svg id="keySch" viewBox="0 14 860 462"></svg></div></section>
+   <section class="card" style="grid-row:1 / 3"><h2>Flowchart <small>column scanning</small></h2><div class="flow"><svg id="keyFlow" viewBox="0 0 330 675"></svg></div></section>
+   <div style="grid-row:1 / 3;display:flex;flex-direction:column;gap:10px;min-height:0">
+    <section class="card" style="flex:1"><h2>mikroC code <small>violet = executing</small></h2><pre class="code" id="keyCode"></pre></section>
+    <section class="card" style="flex:none"><h2>What the PIC sees</h2>
+     <div class="body">
+      <div class="lcd"><span id="lcd">_</span><small>keys read</small></div>
+      <div class="kv"><span>PORTB written</span><b id="kvOut">—</b><span>rows read (RB7..4)</span><b id="kvRows">—</b><span>column scanned</span><b id="kvCol">—</b><span>key decoded</span><b id="kvKey">—</b></div>
+      <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" id="latch" checked> keys stay pressed until clicked again</label><button class="btn ghost" id="clr" style="padding:3px 10px">clear</button></div>
+      <p class="note" style="margin:6px 0 0">A pressed key joins its row to its column. Only the column driven LOW can pull a row LOW, so the (row, column) pair found during the scan identifies the key.</p>
+     </div></section>
+   </div>
+   <section class="card" style="grid-row:2;grid-column:1"><h2>Timing diagram <small>one column LOW at a time; a pressed key copies it onto its row</small></h2><div class="wave" id="keyWave"></div></section>
+  </div>
+ </section>
+</div>
+
+<script>
+const $=s=>document.querySelector(s),NS='http://www.w3.org/2000/svg';
+const H2=v=>'0x'+v.toString(16).toUpperCase().padStart(2,'0');
+const B=(v,n)=>v.toString(2).padStart(n,'0');
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function el(tag,attrs,parent,txt){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(txt!==undefined)e.textContent=txt;if(parent)parent.appendChild(e);return e}
+
+/* ---------- code renderer with simple C highlighting ---------- */
+function hlC(s){let cm='';const i=s.indexOf('//');if(i>=0){cm=s.slice(i);s=s.slice(0,i)}
+ s=esc(s).replace(/\b(void|unsigned|char|int|const|for|while|if|return|else)\b/g,'<span class="k">$1</span>')
+  .replace(/\b(PORTA|PORTB|PORTD|TRISA|TRISB|TRISD|ADCON1|OPTION_REG|NOT_RBPU|Delay_ms)\b/g,'<span class="r">$1</span>')
+  .replace(/\b(0x[0-9A-Fa-f]+|\d+)\b/g,'<span class="n">$1</span>');
+ return s+(cm?`<span class="c">${esc(cm)}</span>`:'')}
+function renderCode(pre,lines,cur,dim){pre.innerHTML=lines.map((L,i)=>`<span class="ln${L[1]&&L[1].includes(cur)?' pc':''}${dim&&dim(L)?' dim':''}">${hlC(L[0])||' '}</span>`).join('');
+ const c=pre.querySelector('.pc');if(c){const t=c.offsetTop;if(t<pre.scrollTop+10||t>pre.scrollTop+pre.clientHeight-30)pre.scrollTop=Math.max(0,t-pre.clientHeight/2)}}
+
+/* ---------- flowchart builder ---------- */
+function flow(svg,nodes,edges){svg.innerHTML='';
+ el('defs',{},svg).innerHTML='<marker id="ah'+svg.id+'" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>';
+ const g={};
+ for(const e of edges){const p=el('polyline',{points:e.p.map(q=>q.join(',')).join(' '),class:'fe','marker-end':`url(#ah${svg.id})`},svg);p.style.color=css('--muted');if(e.t)el('text',{x:e.tx,y:e.ty,class:'fl'},svg,e.t)}
+ for(const n of nodes){const G=el('g',{class:'fn','data-id':n.id},svg);const w=n.w||170,h=n.h||(n.t.length>1?40:30);
+  if(n.k==='dec'){el('path',{d:`M${n.x},${n.y-h/2}L${n.x+w/2},${n.y}L${n.x},${n.y+h/2}L${n.x-w/2},${n.y}Z`},G)}
+  else el('rect',{x:n.x-w/2,y:n.y-h/2,width:w,height:h,rx:n.k==='term'?h/2:5},G);
+  n.t.forEach((t,i)=>el('text',{x:n.x,y:n.y+(i-(n.t.length-1)/2)*14},G,t));g[n.id]=G}
+ return id=>{for(const k in g)g[k].classList.toggle('on',k===id)}}
+
+/* ---------- waveform helper ---------- */
+function waves(box,rows,tspan){const W=box.clientWidth,Hh=box.clientHeight;if(!W)return;const lab=86,rh=(Hh-14)/rows.length,x=t=>lab+(t-tspan[0])/(tspan[1]-tspan[0])*(W-lab-10);
+ let s=`<svg viewBox="0 0 ${W} ${Hh}" xmlns="${NS}">`;
+ for(let gx=0;gx<12;gx++){const X=lab+gx*(W-lab-10)/12;s+=`<line x1="${X}" y1="0" x2="${X}" y2="${Hh}" stroke="${css('--wgrid')}"/>`}
+ rows.forEach((r,i)=>{const y0=8+i*rh,hi=y0+rh*.18,lo=y0+rh*.78;
+  s+=`<text x="10" y="${(hi+lo)/2+4}" fill="#cbd5e1" font-size="12" font-weight="600">${r.name}</text>`;
+  const ev=r.ev;if(!ev.length)return;
+  if(r.bus){for(let k=0;k<ev.length;k++){const a=Math.max(ev[k].t,tspan[0]),b=Math.min(k+1<ev.length?ev[k+1].t:tspan[1],tspan[1]);if(b<=a)continue;const x1=x(a),x2=x(b),m=(hi+lo)/2;
+    s+=`<path d="M${x1},${m}L${x1+4},${hi}L${x2-4},${hi}L${x2},${m}L${x2-4},${lo}L${x1+4},${lo}Z" fill="${ev[k].v?'#3a2410':'#1a2230'}" stroke="${ev[k].v?'#f08c3a':'#6b7a8f'}" stroke-width="1.4"/>`;
+    if(x2-x1>78)s+=`<text x="${(x1+x2)/2}" y="${m+4}" fill="#f4f7fb" font-size="11.5" text-anchor="middle">${r.fmt(ev[k].v)}</text>`}}
+  else{let d='',col;for(let k=0;k<ev.length;k++){const a=Math.max(ev[k].t,tspan[0]),b=Math.min(k+1<ev.length?ev[k+1].t:tspan[1],tspan[1]);if(b<a)continue;const y=ev[k].v?hi:lo;d+=(d?`L${x(a)},${y}`:`M${x(a)},${y}`)+`L${x(b)},${y}`}
+   s+=`<path d="${d}" fill="none" stroke="${r.col||'#f08c3a'}" stroke-width="2"/>`}});
+ box.innerHTML=s+'</svg>'}
+
+/* =====================================================================
+   7-SEGMENT MULTIPLEXING
+   ===================================================================== */
+const SEG=[0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F,0x77,0x7C,0x39,0x5E,0x79,0x71];
+const SEGN='abcdefg'.split('');
+const segCode=[
+ ['unsigned char seg[10] = {0x3F,0x06,0x5B,0x4F,0x66,'],
+ ['                         0x6D,0x7D,0x07,0x7F,0x6F};'],
+ ['unsigned char digit[4], i;'],
+ ['unsigned int  n = 2026;'],
+ [''],
+ ['void main() {'],
+ ['   ADCON1 = 0x06;            // PORTA = digital I/O',['init']],
+ ['   TRISA = 0x00;  TRISD = 0x00;  // outputs',['init']],
+ ['   PORTA = 0x00;             // all displays OFF',['init']],
+ ['   digit[0] = n % 10;        // units    -> DIS0',['split']],
+ ['   digit[1] = (n/10) % 10;   // tens     -> DIS1',['split']],
+ ['   digit[2] = (n/100) % 10;  // hundreds -> DIS2',['split']],
+ ['   digit[3] = n / 1000;      // thousands-> DIS3',['split']],
+ ['   while(1) {'],
+ ['      for(i = 0; i < 4; i++) {',['i0','inc','dec']],
+ ['         PORTA = 0x00;          // 1 blank all digits',['blank']],
+ ['         PORTD = seg[digit[i]]; // 2 segment pattern',['load']],
+ ['         PORTA = 1 << i;        // 3 turn ON DISi',['en']],
+ ['         Delay_ms(5);           // 4 keep it lit 5 ms',['delay']],
+ ['      }'],
+ ['   }'],
+ ['}']];
+const segFlowSet=flow($('#segFlow'),[
+ {id:'start',k:'term',x:165,y:28,t:['Start'],w:110},
+ {id:'init',x:165,y:88,t:['TRISA = TRISD = 0','PORTA = 0 (all OFF)']},
+ {id:'split',x:165,y:153,t:['split n into','digit[0] … digit[3]']},
+ {id:'i0',x:165,y:212,t:['i = 0']},
+ {id:'blank',x:165,y:268,t:['PORTA = 0','(blank all digits)']},
+ {id:'load',x:165,y:330,t:['PORTD = seg[digit[i]]']},
+ {id:'en',x:165,y:388,t:['PORTA = 1 << i','(turn ON DISi)']},
+ {id:'delay',x:165,y:450,t:['delay 5 ms']},
+ {id:'inc',x:165,y:506,t:['i = i + 1']},
+ {id:'dec',k:'dec',x:165,y:580,t:['i < 4 ?'],w:130,h:62}],
+ [{p:[[165,43],[165,68]]},{p:[[165,108],[165,133]]},{p:[[165,173],[165,197]]},{p:[[165,227],[165,248]]},{p:[[165,288],[165,315]]},{p:[[165,345],[165,368]]},{p:[[165,408],[165,435]]},{p:[[165,465],[165,491]]},{p:[[165,521],[165,549]]},
+  {p:[[100,580],[30,580],[30,268],[80,268]],t:'yes',tx:56,ty:572},
+  {p:[[165,611],[165,650],[305,650],[305,212],[250,212]],t:'no',tx:176,ty:640}]);
+
+const S={n:'2026',dg:[6,2,0,2],pc:'start',i:0,PA:0,PD:0,t:0,rem:0,ev:{PA:[],PD:[]},b:[...Array(4)].map(()=>Array(8).fill(0)),blank:true};
+const SW={start:.25,init:.5,split:.5,i0:.25,blank:.25,load:.25,en:.25,delay:5,inc:.25,dec:.25};   // simulated ms per step
+function segDigits(){const v=(S.n.replace(/\D/g,'')||'0').padStart(4,'0').slice(-4);S.dg=[3,2,1,0].map(k=>+v[k])}
+function segRecord(){const last=(a,v)=>{if(!a.length||a[a.length-1].v!==v)a.push({t:S.t,v})};last(S.ev.PA,S.PA);last(S.ev.PD,S.PD);
+ for(const k of ['PA','PD'])while(S.ev[k].length>2&&S.ev[k][1].t<S.t-80)S.ev[k].shift()}
+function segExec(){switch(S.pc){                       // performs the action of the step S.pc
+ case'init':S.PA=0;S.PD=0;break;
+ case'split':segDigits();break;case'i0':S.i=0;break;
+ case'blank':S.PA=0;break;case'load':S.PD=SEG[S.dg[S.i]];break;case'en':S.PA=1<<S.i;break;
+ case'inc':S.i++;break}segRecord()}
+function segNext(){const o={start:'init',init:'split',split:'i0',i0:S.blank?'blank':'load',blank:'load',load:'en',en:'delay',delay:'inc',inc:'dec'};
+ return S.pc==='dec'?(S.i<4?(S.blank?'blank':'load'):'i0'):o[S.pc]}
+function segReset(){Object.assign(S,{pc:'start',i:0,PA:0,PD:0,t:0,ev:{PA:[{t:0,v:0}],PD:[{t:0,v:0}]}});S.b.forEach(r=>r.fill(0));segDigits()}
+function segOn(d,s){return (S.PA>>d&1)&&(S.PD>>s&1)}
+function segStep(manual){S.t+=SW[S.pc];S.pc=segNext();segExec();if(manual)for(let d=0;d<4;d++)for(let s=0;s<8;s++)S.b[d][s]=segOn(d,s)}
+
+/* --- 7-seg schematic --- */
+const segSch=$('#segSch');let segRefs={};
+function segSegPath(x,y,s,k){ // digit glyph segment path, origin x,y top-left, k = scale
+ const W=46*k,Hh=84*k,t=8*k,P={a:[[x+t,y],[x+W-t,y],[x+W-2*t,y+t],[x+2*t,y+t]],d:[[x+t,y+Hh],[x+W-t,y+Hh],[x+W-2*t,y+Hh-t],[x+2*t,y+Hh-t]],
+ g:[[x+t,y+Hh/2],[x+1.6*t,y+Hh/2-t/2],[x+W-1.6*t,y+Hh/2-t/2],[x+W-t,y+Hh/2],[x+W-1.6*t,y+Hh/2+t/2],[x+1.6*t,y+Hh/2+t/2]],
+ f:[[x,y+t],[x+t,y+2*t],[x+t,y+Hh/2-t],[x,y+Hh/2-t/3]],e:[[x,y+Hh/2+t/3],[x+t,y+Hh/2+t],[x+t,y+Hh-2*t],[x,y+Hh-t]],
+ b:[[x+W,y+t],[x+W-t,y+2*t],[x+W-t,y+Hh/2-t],[x+W,y+Hh/2-t/3]],c:[[x+W,y+Hh/2+t/3],[x+W-t,y+Hh/2+t],[x+W-t,y+Hh-2*t],[x+W,y+Hh-t]]};
+ return 'M'+P[s].map(p=>p.join(',')).join('L')+'Z'}
+function buildSegSch(){const g=segSch;g.innerHTML='';const lo=css('--lo');
+ el('defs',{},g).innerHTML='<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
+ // PIC
+ el('rect',{x:20,y:40,width:140,height:330,rx:8,fill:'#232a35',stroke:'#11161d'},g);el('text',{x:90,y:66,fill:'#e6ebf2','font-size':15,'font-weight':600,'text-anchor':'middle'},g,'PIC16F877');
+ segRefs.pd=[];segRefs.pa=[];segRefs.bus=[];segRefs.com=[];segRefs.base=[];segRefs.disp=[];
+ const busY=k=>96+k*14;          // bus line y for bit k (a..dp)
+ const names=['a','b','c','d','e','f','g','dp'];
+ for(let k=0;k<8;k++){const y=busY(k);el('text',{x:150,y:y+4,fill:'#cdd6e2','font-size':10.5,'text-anchor':'end'},g,'RD'+k);
+  const w=el('polyline',{points:`160,${y} 205,${y}`,fill:'none',stroke:lo,'stroke-width':2},g);
+  el('rect',{x:205,y:y-4,width:28,height:8,fill:'var(--card)',stroke:lo,'stroke-width':1.2},g);
+  const bw=el('polyline',{points:`233,${y} 838,${y}`,fill:'none',stroke:lo,'stroke-width':2},g);
+  el('text',{x:844,y:y+4,fill:css('--muted'),'font-size':10},g,names[k]);segRefs.pd.push(w);segRefs.bus.push(bw)}
+ el('text',{x:219,y:84,fill:css('--muted'),'font-size':10,'text-anchor':'middle'},g,'R2–R9');
+ el('text',{x:520,y:84,fill:css('--muted'),'font-size':10.5,'text-anchor':'middle'},g,'segment bus: the same pattern reaches all four displays');
+ // displays DIS3..DIS0 left to right
+ const dx=[300,440,580,720];
+ for(let j=0;j<4;j++){const d=3-j,x=dx[j],y=216;
+  el('text',{x:x+40,y:y-10,fill:css('--ink'),'font-size':12.5,'font-weight':600,'text-anchor':'middle'},g,'DIS'+d);
+  // taps from bus
+  for(let k=0;k<8;k++){const tx=x+8+k*9;el('line',{x1:tx,y1:busY(k),x2:tx,y2:y,stroke:lo,'stroke-width':1,opacity:.55},g);el('circle',{cx:tx,cy:busY(k),r:2,fill:lo},g)}
+  el('rect',{x:x-4,y:y,width:88,height:118,rx:6,fill:'var(--disp)'},g);
+  const segs=[];for(const s of SEGN)segs.push(el('path',{d:segSegPath(x+14,y+16,s,1),fill:'var(--ledoff)'},g));
+  segs.push(el('circle',{cx:x+72,cy:y+100,r:4.5,fill:'var(--ledoff)'},g));segRefs.disp[d]=segs;
+  // common cathode -> transistor
+  const cx=x+40,ty=362;segRefs.com[d]=el('polyline',{points:`${cx},${y+118} ${cx},${ty-22}`,fill:'none',stroke:lo,'stroke-width':2},g);
+  el('circle',{cx:cx,cy:ty,r:15,fill:'var(--card)',stroke:css('--muted'),'stroke-width':1.3},g);
+  el('line',{x1:cx-6,y1:ty-9,x2:cx-6,y2:ty+9,stroke:css('--ink'),'stroke-width':2},g);
+  el('line',{x1:cx-6,y1:ty-4,x2:cx,y2:ty-14,stroke:css('--ink'),'stroke-width':1.5},g);el('line',{x1:cx-6,y1:ty+4,x2:cx+1,y2:ty+14,stroke:css('--ink'),'stroke-width':1.5},g);
+  el('line',{x1:cx,y1:ty-14,x2:cx,y2:ty-22,stroke:css('--ink'),'stroke-width':1.5},g);
+  el('line',{x1:cx+1,y1:ty+14,x2:cx+1,y2:ty+24,stroke:css('--ink'),'stroke-width':1.5},g);
+  for(let q=0;q<3;q++)el('line',{x1:cx+1-8+q*3,y1:ty+24+q*4,x2:cx+1+8-q*3,y2:ty+24+q*4,stroke:css('--ink'),'stroke-width':1.3},g);
+  el('text',{x:cx+19,y:ty+4,fill:css('--muted'),'font-size':9.5},g,'Q'+(11-d));
+  segRefs.base[d]=el('polyline',{points:`${cx-6},${ty} ${cx-34},${ty} ${cx-34},${ty+8}`,fill:'none',stroke:lo,'stroke-width':2},g);
+  el('rect',{x:cx-38,y:ty+8,width:8,height:20,fill:'var(--card)',stroke:css('--muted')},g)}
+ for(let d=0;d<4;d++){const j=3-d,cx=dx[j]+40,yy=300+d*16,lane=404+d*11;
+  el('text',{x:150,y:yy+4,fill:'#cdd6e2','font-size':10.5,'text-anchor':'end'},g,'RA'+d);
+  segRefs.pa[d]=el('polyline',{points:`160,${yy} ${172+d*9},${yy} ${172+d*9},${lane} ${cx-34},${lane} ${cx-34},${390}`,fill:'none',stroke:lo,'stroke-width':2},g)}
+ el('text',{x:282,y:398,fill:css('--muted'),'font-size':9.5,'text-anchor':'end'},g,'10k');
+ }
+function drawSegSch(){const hi=css('--hi'),lo=css('--lo'),led=css('--led'),off=css('--ledoff');
+ for(let k=0;k<8;k++){const c=S.PD>>k&1?hi:lo;segRefs.pd[k].setAttribute('stroke',c);segRefs.bus[k].setAttribute('stroke',c)}
+ for(let d=0;d<4;d++){const on=S.PA>>d&1,c=on?hi:lo;segRefs.pa[d].setAttribute('stroke',c);segRefs.base[d].setAttribute('stroke',c);segRefs.com[d].setAttribute('stroke',on?hi:lo);
+  segRefs.disp[d].forEach((p,s)=>{const b=Math.min(1,S.b[d][s]*(running&&rate>40?3.6:1));p.setAttribute('fill',b>.04?led:off);p.setAttribute('fill-opacity',b>.04?(.25+.75*b).toFixed(2):1);if(b>.5)p.setAttribute('filter','url(#glow)');else p.removeAttribute('filter')})}}
+function segBanner(){const di=S.dg[Math.min(S.i,3)],ii=Math.min(S.i,3);const m={start:'Reset: the program starts.',init:'Initialise: PORTA and PORTD are outputs, all displays OFF.',split:`Split n = ${S.n} into digits: DIS3..DIS0 = ${S.dg.slice().reverse().join(' ')}.`,i0:'Start with display 0 (units).',
+ blank:'Blank: all RA lines LOW so no display lights while PORTD changes.',load:`PORTD = seg[${di}] = ${H2(SEG[di])} → pattern on the bus for every display…`,en:`…but only DIS${ii} is switched ON (RA${ii} = 1), so only it shows "${di}".`,delay:`DIS${ii} stays lit for 5 ms.`,inc:'Move to the next display.',dec:S.i<4?'More displays to show.':'All four shown: repeat. Fast enough (≥ 50 Hz) and the eye sees all four at once.'};
+ $('#segBan').textContent=(running&&rate>40)?'Running fast: each display is ON only 25 % of the time, but persistence of vision makes all four look lit.':m[S.pc];
+ $('#stDig').textContent=S.PA?'DIS'+Math.log2(S.PA):'none'}
+function drawSegWave(){const span=Math.max(26,Math.min(80,S.t+2));const t1=Math.max(span,S.t+SW[S.pc]),t0=t1-span;
+ const rows=[0,1,2,3].map(d=>({name:'RA'+d+' DIS'+d,ev:S.ev.PA.map(e=>({t:e.t,v:e.v>>d&1})).filter((e,k,a)=>k===0||e.v!==a[k-1].v)}));
+ rows.push({name:'PORTD',bus:1,ev:S.ev.PD,fmt:v=>{const i=SEG.indexOf(v);return i>=0&&i<10?`${H2(v)} "${i}"`:H2(v)}});
+ rows.forEach(r=>r.ev=r.ev.map(e=>({...e})));waves($('#segWave'),rows,[t0,t1])}
+function segRender(){drawSegSch();segBanner();segFlowSet(S.pc);renderCode($('#segCode'),segCode,S.pc,L=>!S.blank&&L[1]&&L[1][0]==='blank');drawSegWave()}
+
+/* --- encoder --- */
+let encV=0x3F;
+function buildEnc(){const s=$('#encSvg');s.innerHTML='';el('rect',{x:0,y:0,width:120,height:170,rx:10,fill:'var(--disp)'},s);
+ SEGN.forEach((n,k)=>{const p=el('path',{d:segSegPath(22,18,n,1.6),class:'sg'},s);p.onclick=()=>{encV^=1<<k;encDraw()}});
+ const dp=el('circle',{cx:106,cy:158,r:6,class:'sg'},s);dp.onclick=()=>{encV^=0x80;encDraw()};
+ const lp={a:[60,13],b:[103,55],c:[103,118],d:[60,165],e:[16,118],f:[16,55],g:[60,96]};for(const n in lp)el('text',{x:lp[n][0],y:lp[n][1],fill:'#8a96a8','font-size':10,'text-anchor':'middle','pointer-events':'none'},s,n);
+ $('#encTbl').innerHTML=SEG.map((v,i)=>`<button data-v="${v}"><b>${i.toString(16).toUpperCase()}</b>${H2(v)}</button>`).join('');
+ $('#encTbl').onclick=e=>{const b=e.target.closest('button');if(b){encV=+b.dataset.v;encDraw()}};encDraw()}
+function encDraw(){const s=$('#encSvg'),ps=s.querySelectorAll('.sg');ps.forEach((p,k)=>{const on=encV>>k&1;p.setAttribute('fill',on?css('--led'):css('--ledoff'));if(on)p.setAttribute('filter','url(#glow2)')});
+ $('#encBits').innerHTML=['dp','g','f','e','d','c','b','a'].map((n,i)=>{const on=encV>>(7-i)&1;return`<span class="${on?'on':''}">${on}<i>${n}</i></span>`}).join('');
+ $('#encHex').textContent=H2(encV);document.querySelectorAll('#encTbl button').forEach(b=>b.classList.toggle('on',+b.dataset.v===encV))}
+
+/* =====================================================================
+   KEYPAD SCANNING
+   ===================================================================== */
+const KEYS=[['1','2','3'],['4','5','6'],['7','8','9'],['*','0','#']];
+const keyCode=[
+ ['const char keys[4][3] = {{\'1\',\'2\',\'3\'},{\'4\',\'5\',\'6\'},'],
+ ['                         {\'7\',\'8\',\'9\'},{\'*\',\'0\',\'#\'}};'],
+ ['char c, r, rows, key;'],
+ [''],
+ ['char scan() {'],
+ ['   for(c = 0; c < 3; c++) {',['c0','inc','more']],
+ ['      PORTB = ~(0x08 >> c);      // column c LOW, others HIGH',['drive']],
+ ['      rows  = PORTB >> 4;        // read RB7..RB4',['read']],
+ ['      if(rows != 0x0F)           // a row pulled LOW?',['test']],
+ ['         for(r = 0; r < 4; r++)',['find']],
+ ['            if(!(rows & (0x08 >> r)))',['find']],
+ ['               return keys[r][c];  // (row, column) -> key',['find']],
+ ['   }'],
+ ['   return 0;                     // no key pressed',['nokey']],
+ ['}'],
+ ['void main() {'],
+ ['   TRISB = 0xF0;                 // RB7..4 in, RB3..0 out',['init']],
+ ['   OPTION_REG.NOT_RBPU = 0;      // weak pull-ups ON',['init']],
+ ['   while(1) {'],
+ ['      key = scan();'],
+ ['      if(key) {'],
+ ['         Delay_ms(20);           // wait out the bounce',['deb']],
+ ['         if(scan() == key) {     // still the same key?',['conf']],
+ ['            show(key);           // use it',['show']],
+ ['            while(scan());       // wait for release',['wait']],
+ ['         }'],
+ ['      }'],
+ ['   }'],
+ ['}']];
+const keyFlowSet=flow($('#keyFlow'),[
+ {id:'start',k:'term',x:95,y:26,t:['Start'],w:100},
+ {id:'init',x:95,y:80,t:['TRISB = 0xF0','pull-ups ON'],w:150},
+ {id:'c0',x:95,y:140,t:['c = 0'],w:150},
+ {id:'drive',x:95,y:198,t:['column c LOW','others HIGH'],w:150},
+ {id:'read',x:95,y:260,t:['rows = RB7..RB4'],w:150},
+ {id:'test',k:'dec',x:95,y:330,t:['any row','LOW ?'],w:130,h:64},
+ {id:'inc',x:95,y:410,t:['c = c + 1'],w:150},
+ {id:'more',k:'dec',x:95,y:480,t:['c < 3 ?'],w:120,h:58},
+ {id:'nokey',x:95,y:556,t:['no key','(scan() = 0)'],w:150},
+ {id:'find',x:252,y:330,t:['r = row that is LOW','key = keys[r][c]'],w:150},
+ {id:'deb',x:252,y:398,t:['delay 20 ms','(debounce)'],w:150},
+ {id:'conf',k:'dec',x:252,y:470,t:['same key','still down?'],w:136,h:64},
+ {id:'show',x:252,y:548,t:['show(key)'],w:150},
+ {id:'wait',k:'dec',x:252,y:620,t:['key','released?'],w:120,h:60}],
+ [{p:[[95,41],[95,60]]},{p:[[95,100],[95,125]]},{p:[[95,155],[95,178]]},{p:[[95,218],[95,245]]},{p:[[95,275],[95,298]]},
+  {p:[[160,330],[177,330]],t:'yes',tx:158,ty:322},
+  {p:[[95,362],[95,395]],t:'no',tx:101,ty:382},{p:[[95,425],[95,451]]},
+  {p:[[35,480],[10,480],[10,198],[20,198]],t:'yes',tx:14,ty:472},
+  {p:[[95,509],[95,536]],t:'no',tx:101,ty:526},
+  {p:[[95,576],[95,600],[4,600],[4,140],[20,140]]},
+  {p:[[252,350],[252,378]]},{p:[[252,418],[252,438]]},
+  {p:[[320,470],[326,470],[326,120],[95,120],[95,124]],t:'no',tx:300,ty:462},
+  {p:[[252,502],[252,528]],t:'yes',tx:258,ty:518},{p:[[252,568],[252,590]]},
+  {p:[[192,620],[180,620],[180,660],[252,660],[252,652]],t:'no',tx:160,ty:640},
+  {p:[[312,620],[326,620],[326,470]],t:'yes',tx:300,ty:612}]);
+
+const K={pc:'start',c:0,out:0xFF,rows:0x0F,key:0,typed:'',pressed:new Set(),step:0,ev:[],found:null};
+function keyLevels(){ // columns driven by PORTB bits 3..1 ; rows read with pull-ups
+ const col=[0,1,2].map(j=>K.out>>(3-j)&1);const row=[0,1,2,3].map(i=>{for(const k of K.pressed){const [r,c]=k.split(',').map(Number);if(r===i&&!col[c])return 0}return 1});return{col,row}}
+function scanNow(){const save=K.out;for(let c=0;c<3;c++){K.out=(~(0x08>>c))&0xFF;const {row}=keyLevels();const r=row.indexOf(0);if(r>=0){K.out=save;return KEYS[r][c]}}K.out=save;return 0}
+function keyRec(){const {col,row}=keyLevels();K.ev.push({t:K.step,col,row});if(K.ev.length>120)K.ev.shift()}
+function keyExec(){const {row}=keyLevels();switch(K.pc){
+ case'init':K.out=0xFF;K.key=0;break;case'c0':K.c=0;break;
+ case'drive':K.out=(~(0x08>>K.c))&0xFF;break;
+ case'read':K.rows=row.reduce((a,v,i)=>a|v<<(3-i),0);break;
+ case'find':{const r=[0,1,2,3].find(i=>!(K.rows&(0x08>>i)));K.found=[r,K.c];K.key=KEYS[r][K.c];break}
+ case'show':K.typed=(K.typed+K.key).slice(-12);break;
+ case'inc':K.c++;break;case'nokey':K.key=0;break}
+ K.step++;keyRec()}
+function keyNext(){switch(K.pc){case'start':return'init';case'init':return'c0';case'c0':return'drive';case'drive':return'read';case'read':return'test';
+ case'test':return K.rows!==0x0F?'find':'inc';case'inc':return'more';case'more':return K.c<3?'drive':'nokey';case'nokey':return'c0';
+ case'find':return'deb';case'deb':return'conf';case'conf':return scanNow()===K.key?'show':'c0';case'show':return'wait';case'wait':return scanNow()?'wait':'c0'}}
+function keyStep(){K.pc=keyNext();keyExec()}
+function keyReset(){Object.assign(K,{pc:'start',c:0,out:0xFF,rows:0x0F,key:0,step:0,ev:[],found:null});keyRec()}
+
+/* --- keypad schematic --- */
+const keySch=$('#keySch');let KR={};
+const RY=[150,215,280,345],CXK=[560,660,760],CY=[405,428,451],RX=[215,248,281,314,347,380,413];
+function buildKeySch(){const g=keySch;g.innerHTML='';const lo=css('--lo'),mu=css('--muted'),ink=css('--ink');
+ el('rect',{x:16,y:110,width:130,height:360,rx:8,fill:'#232a35'},g);el('text',{x:81,y:136,fill:'#e6ebf2','font-size':15,'font-weight':600,'text-anchor':'middle'},g,'PIC');
+ el('text',{x:81,y:154,fill:'#9aa6b6','font-size':10,'text-anchor':'middle'},g,'PORTB');
+ // supply rail
+ el('text',{x:180,y:34,fill:ink,'font-size':13,'font-weight':600},g,'+5 V');el('line',{x1:200,y1:42,x2:425,y2:42,stroke:ink,'stroke-width':2},g);
+ el('text',{x:432,y:46,fill:mu,'font-size':10.5},g,'pull-up resistors');
+ KR.rw=[];KR.cw=[];KR.keys=[];KR.kw=[];
+ for(let i=0;i<4;i++){const y=RY[i];el('text',{x:140,y:y+4,fill:'#cdd6e2','font-size':10.5,'text-anchor':'end'},g,'RB'+(7-i));
+  const parts=[el('polyline',{points:`146,${y} ${CXK[2]+30},${y}`,fill:'none',stroke:lo,'stroke-width':2.2},g),el('line',{x1:RX[i],y1:94,x2:RX[i],y2:y,stroke:lo,'stroke-width':2},g)];
+  el('circle',{cx:RX[i],cy:y,r:4,fill:ink},g);KR.rw.push(parts);
+  el('text',{x:CXK[2]+36,y:y+4,fill:mu,'font-size':10},g,'row '+(i+1))}
+ for(let j=0;j<3;j++){const y=CY[j],x=CXK[j];el('text',{x:140,y:y+4,fill:'#cdd6e2','font-size':10.5,'text-anchor':'end'},g,'RB'+(3-j));
+  const parts=[el('polyline',{points:`146,${y} ${x},${y} ${x},${RY[0]-45}`,fill:'none',stroke:lo,'stroke-width':2.2},g),el('line',{x1:RX[4+j],y1:94,x2:RX[4+j],y2:y,stroke:lo,'stroke-width':2},g)];
+  el('circle',{cx:RX[4+j],cy:y,r:4,fill:ink},g);KR.cw.push(parts);el('text',{x:x,y:RY[0]-52,fill:mu,'font-size':10,'text-anchor':'middle'},g,'col '+(j+1))}
+ for(let k=0;k<7;k++){el('line',{x1:RX[k],y1:42,x2:RX[k],y2:56,stroke:ink,'stroke-width':1.5},g);el('rect',{x:RX[k]-6,y:56,width:12,height:38,fill:'var(--card)',stroke:ink,'stroke-width':1.4},g);el('circle',{cx:RX[k],cy:42,r:3,fill:ink},g)}
+ el('text',{x:150,y:RY[0]-12,fill:mu,'font-size':10},g,'rows: inputs');el('text',{x:150,y:CY[2]+16,fill:mu,'font-size':10},g,'columns: outputs');
+ el('rect',{x:460,y:RY[0]-62,width:350,height:RY[3]-RY[0]+80,rx:10,fill:'none',stroke:mu,'stroke-dasharray':'5 4'},g);el('text',{x:470,y:RY[0]-68,fill:mu,'font-size':10.5},g,'Keypad');
+ for(let i=0;i<4;i++)for(let j=0;j<3;j++){const x=CXK[j],y=RY[i];const G=el('g',{class:'key',role:'button','aria-label':'key '+KEYS[i][j]},g);
+  const w1=el('line',{x1:x-62,y1:y,x2:x-62,y2:y-14,stroke:lo,'stroke-width':2},G),w2=el('polyline',{points:`${x-16},${y-30} ${x},${y-30}`,fill:'none',stroke:lo,'stroke-width':2},G);
+  el('circle',{cx:x-62,cy:y,r:3.5,fill:ink},G);el('circle',{cx:x,cy:y-30,r:3.5,fill:ink},G);
+  const r=el('rect',{x:x-76,y:y-50,width:60,height:36,rx:7,fill:'var(--soft)',stroke:mu,'stroke-width':1.4},G);
+  el('text',{x:x-46,y:y-27,fill:ink,'font-size':17,'font-weight':600,'text-anchor':'middle','pointer-events':'none'},G,KEYS[i][j]);
+  KR.keys.push({i,j,r,w1,w2});
+  const id=i+','+j;G.addEventListener('pointerdown',e=>{e.preventDefault();if($('#latch').checked){K.pressed.has(id)?K.pressed.delete(id):K.pressed.add(id)}else K.pressed.add(id);keyRender()});
+  G.addEventListener('pointerup',()=>{if(!$('#latch').checked){K.pressed.delete(id);keyRender()}});G.addEventListener('pointerleave',()=>{if(!$('#latch').checked&&K.pressed.delete(id))keyRender()})}
+ KR.path=el('polyline',{points:'',fill:'none',stroke:'#c99bff','stroke-width':3,'stroke-dasharray':'6 6',opacity:0},g);
+ const an=el('animate',{attributeName:'stroke-dashoffset',from:'24',to:'0',dur:'0.6s',repeatCount:'indefinite'},KR.path)}
+function drawKeySch(){const hi=css('--hi'),lo=css('--lo');const {col,row}=keyLevels();
+ KR.rw.forEach((p,i)=>p.forEach(e=>e.setAttribute('stroke',row[i]?hi:lo)));KR.cw.forEach((p,j)=>p.forEach(e=>e.setAttribute('stroke',col[j]?hi:lo)));
+ let path='';
+ for(const k of KR.keys){const pr=K.pressed.has(k.i+','+k.j);k.r.setAttribute('fill',pr?css('--hi'):'var(--soft)');k.r.setAttribute('fill-opacity',pr?.35:1);
+  const nc=pr?(row[k.i]?hi:lo):null;k.w1.setAttribute('stroke',pr?(row[k.i]?hi:lo):(row[k.i]?hi:lo));k.w2.setAttribute('stroke',col[k.j]?hi:lo);
+  if(pr&&!col[k.j]){const x=CXK[k.j],y=RY[k.i];path=`${RX[k.i]},94 ${RX[k.i]},${y} ${x-62},${y} ${x-62},${y-14} ${x-16},${y-30} ${x},${y-30} ${x},${CY[k.j]} 146,${CY[k.j]}`}}
+ KR.path.setAttribute('points',path);KR.path.setAttribute('opacity',path?.9:0)}
+function keyBanner(){const cn=K.c+1,m={start:'Reset: the program starts.',init:'RB7..RB4 are inputs with pull-ups (read 1 when no key is pressed); RB3..RB1 drive the columns.',c0:'Start the scan at column 1.',
+ drive:`Column ${cn} (RB${3-K.c}) is driven LOW, the other columns HIGH.`,read:`Read the rows: RB7..RB4 = ${B(K.rows,4)}.`,test:K.rows!==0x0F?'A row is LOW: a key in this column is pressed!':`All rows HIGH: no key pressed in column ${cn}.`,
+ inc:'Next column.',more:K.c<3?'More columns to scan.':'All three columns scanned.',nokey:'No key found: scan() returns 0, start again.',
+ find:K.found?`Row ${K.found[0]+1}, column ${K.found[1]+1} → key "${K.key}".`:'',deb:'Wait 20 ms: the contacts bounce when they close.',conf:'Scan again: is the same key still pressed?',show:`Accept "${K.key}" and use it.`,wait:'Wait until the key is released, so one press gives one character.'};
+ $('#keyBan').textContent=m[K.pc]||''}
+function drawKeyWave(){const {col,row}=keyLevels();const ev=K.ev.length?K.ev:[{t:0,col,row}];const t1=Math.max(30,K.step+1),t0=t1-30;
+ const rows=[];for(let j=0;j<3;j++)rows.push({name:`RB${3-j} col${j+1}`,col:'#5aa9f0',ev:ev.map(e=>({t:e.t,v:e.col[j]}))});
+ for(let i=0;i<4;i++)rows.push({name:`RB${7-i} row${i+1}`,ev:ev.map(e=>({t:e.t,v:e.row[i]}))});waves($('#keyWave'),rows,[t0,t1])}
+function keyRender(){drawKeySch();keyBanner();keyFlowSet(K.pc);renderCode($('#keyCode'),keyCode,K.pc);drawKeyWave();
+ $('#lcd').textContent=K.typed||'_';$('#kvOut').textContent=`${B(K.out,8)}b`;$('#kvRows').textContent=B(K.rows,4);$('#kvCol').textContent=['drive','read','test','find'].includes(K.pc)?`col ${K.c+1} (RB${3-K.c} = 0)`:'—';$('#kvKey').textContent=K.key?`"${K.key}"`:'none'}
+
+/* =====================================================================
+   RUN CONTROL
+   ===================================================================== */
+let tab='seg',running=false,rate=10,last=0,acc=0;
+const spd={seg:20,key:35};
+function rateFor(){const v=spd[tab];if(tab==='seg')return 2*Math.pow(500,v/100);return 0.5*Math.pow(40,v/100)} // seg: simulated ms per real s ; key: steps/s
+function spdLabel(){rate=rateFor();$('#spdv').textContent=tab==='seg'?(rate>=990?'real time':`1/${Math.round(1000/rate)} × real time`):`${rate.toFixed(rate<2?1:0)} steps/s`}
+function frame(ts){const dt=Math.min(.1,(ts-(last||ts))/1000);last=ts;
+ if(running){if(tab==='seg'){let sim=dt*rate,guard=0;const tau=.03;           // eye persistence (real seconds)
+   while(sim>0&&guard++<4000){const left=SW[S.pc]-S.rem,take=Math.min(left,sim);const real=take/rate,a=1-Math.exp(-real/tau);
+    for(let d=0;d<4;d++)for(let s=0;s<8;s++){const on=segOn(d,s);S.b[d][s]+=(on-S.b[d][s])*(rate>40?a:1)}
+    S.rem+=take;sim-=take;if(S.rem>=SW[S.pc]-1e-9){S.rem=0;segStep(false)}}
+   segRender()}
+  else{acc+=dt*rate;let n=0;while(acc>=1&&n++<50){acc-=1;keyStep()}keyRender()}}
+ requestAnimationFrame(frame)}
+function setRun(v){running=v;$('#bRun').textContent=v?'❚❚ Pause':'▶ Run';last=0}
+$('#bRun').onclick=()=>setRun(!running);
+$('#bStep').onclick=()=>{setRun(false);if(tab==='seg'){S.rem=0;segStep(true);segRender()}else{keyStep();keyRender()}};
+$('#bReset').onclick=()=>{setRun(false);if(tab==='seg'){segReset();segRender()}else{keyReset();keyRender()}};
+$('#spd').oninput=e=>{spd[tab]=+e.target.value;spdLabel()};
+$('#num').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'');S.n=e.target.value||'0';segCode[3][0]=`unsigned int  n = ${+S.n};`;if(S.pc!=='start'&&S.pc!=='init')segDigits();segRender()};
+$('#blank').onchange=e=>{S.blank=e.target.checked;segRender()};
+$('#clr').onclick=()=>{K.typed='';keyRender()};
+$('#latch').onchange=()=>{K.pressed.clear();keyRender()};
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{setRun(false);tab=t.id==='t-seg'?'seg':'key';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===t));
+ $('#p-seg').hidden=tab!=='seg';$('#p-key').hidden=tab!=='key';$('#spd').value=spd[tab];spdLabel();fit();tab==='seg'?segRender():keyRender()});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type==='text')return;if(e.key===' '){e.preventDefault();setRun(!running)}else if(e.key==='ArrowRight'){$('#bStep').click()}});
+function fit(){const app=$('#app'),vw=innerWidth,vh=innerHeight,on=vw>=1000&&vw/vh>=1.25;document.documentElement.classList.toggle('fit',on);
+ if(on){const k=Math.min(vw/1600,vh/900);app.style.transform=`scale(${k})`;app.style.left=((vw-1600*k)/2)+'px';app.style.top=((vh-900*k)/2)+'px'}else{app.style.transform='';app.style.left=app.style.top=''}
+ tab==='seg'?drawSegWave():drawKeyWave()}
+addEventListener('resize',fit);
+buildSegSch();buildEnc();segReset();buildKeySch();keyReset();spdLabel();fit();segRender();keyRender();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
